@@ -1,0 +1,167 @@
+--// Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local LocalPlayer = Players.LocalPlayer
+
+--// Configuration
+local Colors = {
+	Background = Color3.fromRGB(0, 0, 0),
+	Text = Color3.fromRGB(0, 170, 255), -- Bright Blue
+	Outline = Color3.fromRGB(100, 100, 100) -- Gray
+}
+
+--// Create ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "L10_GUI_Custom"
+gui.ResetOnSpawn = false
+gui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+--// Main Frame
+local main = Instance.new("Frame")
+main.Size = UDim2.new(0, 245, 0, 200) -- Slightly shorter since X is gone
+main.Position = UDim2.new(0.5, -175, 0.5, -100)
+main.BackgroundColor3 = Colors.Background
+main.BorderSizePixel = 0
+main.Active = true
+main.Draggable = true
+main.Parent = gui
+
+--// Title
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, 0, 0, 50)
+title.BackgroundTransparency = 1
+title.Text = "FAST PUNCH"
+title.TextColor3 = Colors.Text
+title.TextSize = 22
+title.Font = Enum.Font.RobotoMono
+title.Parent = main
+
+--// Speed Label
+local speedLabel = Instance.new("TextLabel")
+speedLabel.Position = UDim2.new(0, 20, 0, 60)
+speedLabel.Size = UDim2.new(0, 200, 0, 30)
+speedLabel.BackgroundTransparency = 1
+speedLabel.Text = "> SET SPEED:"
+speedLabel.TextColor3 = Colors.Text
+speedLabel.Font = Enum.Font.RobotoMono
+speedLabel.TextSize = 14
+speedLabel.TextXAlignment = Enum.TextXAlignment.Left
+speedLabel.Parent = main
+
+--// Speed Box
+local speedBox = Instance.new("TextBox")
+speedBox.Position = UDim2.new(0, 20, 0, 90)
+speedBox.Size = UDim2.new(0, 100, 0, 30)
+speedBox.BackgroundColor3 = Colors.Background
+speedBox.TextColor3 = Colors.Text
+speedBox.PlaceholderText = "2.4"
+speedBox.Text = "2.4"
+speedBox.Font = Enum.Font.RobotoMono
+speedBox.TextSize = 14
+speedBox.Parent = main
+
+local boxOutline = Instance.new("UIStroke")
+boxOutline.Color = Colors.Outline
+boxOutline.Parent = speedBox
+
+--// Toggle Button
+local toggle = Instance.new("TextButton")
+toggle.Position = UDim2.new(0, 20, 0, 140)
+toggle.Size = UDim2.new(0, 180, 0, 40)
+toggle.BackgroundColor3 = Colors.Background
+toggle.Text = "[ ENABLE ]"
+toggle.TextColor3 = Colors.Text
+toggle.Font = Enum.Font.RobotoMono
+toggle.TextSize = 16
+toggle.Parent = main
+
+local toggleOutline = Instance.new("UIStroke")
+toggleOutline.Color = Colors.Outline
+toggleOutline.Parent = toggle
+
+--------------------------------------------------
+-- UI TOGGLE (K)
+--------------------------------------------------
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	-- gameProcessed ensures the toggle doesn't trigger while you are typing in chat
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.K then
+		main.Visible = not main.Visible
+	end
+end)
+
+--------------------------------------------------
+-- FAST PUNCH SYSTEM
+--------------------------------------------------
+local fastPunchConn
+local animPlayedConn
+local enabled = false
+local validNames = { ["1"] = true, ["2"] = true, ["3"] = true, ["4"] = true }
+local tracked = {}
+
+local function setupAnimator(character)
+	local humanoid = character:WaitForChild("Humanoid")
+	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
+
+	if animPlayedConn then animPlayedConn:Disconnect() end
+	if fastPunchConn then fastPunchConn:Disconnect() end
+
+	tracked = {}
+
+	animPlayedConn = animator.AnimationPlayed:Connect(function(track)
+		if validNames[track.Name] then
+			tracked[track] = true
+			track:AdjustSpeed(tonumber(speedBox.Text) or 2.4)
+		end
+	end)
+
+	fastPunchConn = RunService.Heartbeat:Connect(function()
+		for track in pairs(tracked) do
+			if track.IsPlaying then
+				track:AdjustSpeed(tonumber(speedBox.Text) or 2.4)
+			else
+				tracked[track] = nil
+			end
+		end
+	end)
+end
+
+local function disableFastPunch()
+	if animPlayedConn then animPlayedConn:Disconnect() animPlayedConn = nil end
+	if fastPunchConn then fastPunchConn:Disconnect() fastPunchConn = nil end
+
+	local character = LocalPlayer.Character
+	if not character then return end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid then return end
+	local animator = humanoid:FindFirstChildOfClass("Animator")
+	if not animator then return end
+
+	for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+		if validNames[track.Name] then
+			track:AdjustSpeed(1)
+		end
+	end
+end
+
+toggle.MouseButton1Click:Connect(function()
+	enabled = not enabled
+	if enabled then
+		toggle.Text = "[ DISABLE ]"
+		if LocalPlayer.Character then setupAnimator(LocalPlayer.Character) end
+	else
+		toggle.Text = "[ ENABLE ]"
+		disableFastPunch()
+	end
+end)
+
+LocalPlayer.CharacterAdded:Connect(function(char)
+	if enabled then setupAnimator(char) end
+end)
+--// Gray Outline for Main Frame
+local mainOutline = Instance.new("UIStroke")
+mainOutline.Color = Colors.Outline
+mainOutline.Thickness = 2
+mainOutline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+mainOutline.Parent = main
